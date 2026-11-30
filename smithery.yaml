@@ -1,0 +1,11 @@
+# smithery.yaml — metaworkbench-mcp
+# Place at the ROOT of the public GitHub repo (007-cloud-star/metaworkbench-mcp),
+# then publish via https://smithery.ai/new (GitHub import) or `smithery publish`.
+# The server needs NO configuration: no API keys, no env vars, all computation is local.
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties: {}
+  commandFunction: |-
+    (config) => ({ command: 'node', args: ['server.mjs'] })
