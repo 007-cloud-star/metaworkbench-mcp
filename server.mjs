@@ -7,6 +7,7 @@
 //                        returns SVG; also bound to an MCP Apps UI resource
 //   rob_traffic_light  — RoB 2 traffic-light plot (SVG) + summary plot (SVG)
 //   prisma_diagram     — PRISMA 2020 flow diagram (SVG)
+//   funnel_plot        — funnel plot (SVG) with Egger's and Begg's tests
 //
 // MCP Apps: the forest_plot tool declares _meta.ui.resourceUri =
 // "ui://metaworkbench/forest-plot"; the HTML is served as a resource with
@@ -26,6 +27,7 @@ import { twoMeans, twoProportions, nonInferiority } from "./lib/sampleSize.mjs";
 import { renderForestSvg, forestSummaryText, forestStructured, MEASURES } from "./lib/forest.mjs";
 import { prepareStudies, renderTrafficSvg, renderSummarySvg, robSummaryText } from "./lib/rob.mjs";
 import { renderPrismaSvg } from "./lib/prisma.mjs";
+import { renderFunnelSvg, funnelSummaryText, funnelStructured } from "./lib/funnel.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FOREST_UI_URI = "ui://metaworkbench/forest-plot";
@@ -42,7 +44,8 @@ const server = new McpServer(
     instructions:
       "Meta Workbench tools for systematic reviewers: sample-size calculation, " +
       "forest plots with DerSimonian–Laird pooling, RoB 2 traffic-light plots, " +
-      "and PRISMA 2020 flow diagrams. All computation is local and deterministic."
+      "PRISMA 2020 flow diagrams, and funnel plots with Egger's and Begg's " +
+      "small-study-effect tests. All computation is local and deterministic."
   }
 );
 
@@ -315,6 +318,44 @@ server.registerTool(
         " → included " + counts.studiesIncluded + " studies (" + counts.reportsIncluded + " reports).\n\n" +
         "--- PRISMA 2020 flow diagram (SVG) ---\n" + svg;
       return textResult(text, { ...derived, studiesIncluded: counts.studiesIncluded, reportsIncluded: counts.reportsIncluded, svg });
+    } catch (e) { return errorResult(e); }
+  }
+);
+
+// ---------------------------------------------------------------- funnel_plot
+const funnelSchema = z.object({
+  studies: z.array(z.object({
+    label: z.string().describe("Study label, e.g. 'Alvarez 2019'"),
+    effect: z.number().describe("Effect estimate on the analysis scale (e.g. log odds ratio for ratio measures)"),
+    se: z.number().describe("Standard error of the effect estimate; must be greater than 0")
+  })).min(1).describe("One entry per study, effects already on the analysis scale; at least 3 studies are required"),
+  pooledEffect: z.number().optional().describe("Optional pooled effect the plot and pseudo 95% confidence limits are centred on (e.g. a random-effects estimate). Default: the fixed-effect inverse-variance pooled estimate")
+});
+
+server.registerTool(
+  "funnel_plot",
+  {
+    title: "Funnel plot with Egger's and Begg's tests",
+    description:
+      "Draw a funnel plot (SVG) from study effects and standard errors given on the analysis scale (e.g. log OR), " +
+      "with pseudo 95% confidence limits around the pooled effect, and test for funnel-plot asymmetry: " +
+      "Egger's regression test (intercept, SE, t, df, p) and Begg's rank-correlation test (Kendall's τ, p). " +
+      "The pooled centre is the fixed-effect inverse-variance estimate unless pooledEffect overrides it. " +
+      "At least 3 studies are required; below 10 studies the tests are underpowered and the summary says so.",
+    inputSchema: funnelSchema
+  },
+  async (a) => {
+    try {
+      if (a.studies.length < 3) return errorResult(new Error("A funnel plot needs at least 3 studies (got " + a.studies.length + ")."));
+      const studies = a.studies.map((s) => ({ label: s.label || "Study", effect: s.effect, se: s.se }));
+      for (const s of studies) {
+        if (!isFinite(s.effect)) return errorResult(new Error("Study \"" + s.label + "\": effect must be a finite number."));
+        if (!(s.se > 0)) return errorResult(new Error("Study \"" + s.label + "\": se must be greater than 0."));
+      }
+      const { svg, result } = renderFunnelSvg(studies, a.pooledEffect);
+      const structured = { ...funnelStructured(result), svg };
+      const text = funnelSummaryText(result) + "\n\n--- Funnel plot (SVG) ---\n" + svg;
+      return textResult(text, structured);
     } catch (e) { return errorResult(e); }
   }
 );
