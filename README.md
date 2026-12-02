@@ -103,3 +103,14 @@ parsed as XML to confirm they are valid, well-formed SVG.
 - MCP Apps: `initialize` shows the server declaring the UI extension;
   `forest_plot`'s `_meta` carries the resource URI; `resources/read` returns
   the app HTML with the correct MIME type.
+
+
+## Try it on Glama
+
+[![metaworkbench-mcp MCP server](https://glama.ai/mcp/servers/007-cloud-star/metaworkbench-mcp/badge)](https://glama.ai/mcp/servers/007-cloud-star/metaworkbench-mcp)
+
+Browse this server on [Glama](https://glama.ai/mcp/servers/007-cloud-star/metaworkbench-mcp): view its tools and quality score, and test it online with the [MCP Inspector](https://glama.ai/mcp/inspector).
+
+## License
+
+MIT — see LICENSE.
