@@ -8,6 +8,8 @@
 //   rob_traffic_light  — RoB 2 traffic-light plot (SVG) + summary plot (SVG)
 //   prisma_diagram     — PRISMA 2020 flow diagram (SVG)
 //   funnel_plot        — funnel plot (SVG) with Egger's and Begg's tests
+//   grade_sof_table    — GRADE summary-of-findings table (HTML) with derived
+//                        absolute effects per 1,000
 //
 // MCP Apps: the forest_plot tool declares _meta.ui.resourceUri =
 // "ui://metaworkbench/forest-plot"; the HTML is served as a resource with
@@ -28,6 +30,7 @@ import { renderForestSvg, forestSummaryText, forestStructured, MEASURES } from "
 import { prepareStudies, renderTrafficSvg, renderSummarySvg, robSummaryText } from "./lib/rob.mjs";
 import { renderPrismaSvg } from "./lib/prisma.mjs";
 import { renderFunnelSvg, funnelSummaryText, funnelStructured } from "./lib/funnel.mjs";
+import { renderGradeHtml, gradeSummaryText, gradeStructured, validateGradeOutcomes } from "./lib/grade.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FOREST_UI_URI = "ui://metaworkbench/forest-plot";
@@ -44,8 +47,9 @@ const server = new McpServer(
     instructions:
       "Meta Workbench tools for systematic reviewers: sample-size calculation, " +
       "forest plots with DerSimonian–Laird pooling, RoB 2 traffic-light plots, " +
-      "PRISMA 2020 flow diagrams, and funnel plots with Egger's and Begg's " +
-      "small-study-effect tests. All computation is local and deterministic."
+      "PRISMA 2020 flow diagrams, funnel plots with Egger's and Begg's " +
+      "small-study-effect tests, and GRADE summary-of-findings tables with " +
+      "derived absolute effects. All computation is local and deterministic."
   }
 );
 
@@ -355,6 +359,51 @@ server.registerTool(
       const { svg, result } = renderFunnelSvg(studies, a.pooledEffect);
       const structured = { ...funnelStructured(result), svg };
       const text = funnelSummaryText(result) + "\n\n--- Funnel plot (SVG) ---\n" + svg;
+      return textResult(text, structured);
+    } catch (e) { return errorResult(e); }
+  }
+);
+
+// ---------------------------------------------------------------- grade_sof_table
+const gradeSchema = z.object({
+  outcomes: z.array(z.object({
+    outcome: z.string().describe("Outcome name, e.g. 'Death (all cause)'"),
+    timeFrame: z.string().optional().describe("Optional follow-up / time frame, e.g. '12 months'"),
+    participants: z.number().describe("Total participants for this outcome (across studies)"),
+    studies: z.number().describe("Number of studies contributing to this outcome"),
+    relativeEffect: z.object({
+      type: z.string().describe("Effect measure: OR, RR, HR, MD or SMD"),
+      value: z.number().describe("Point estimate on the reported scale"),
+      ciLow: z.number().describe("Lower bound of the 95% CI"),
+      ciHigh: z.number().describe("Upper bound of the 95% CI")
+    }).describe("Pooled relative (or mean-difference) effect with its 95% CI"),
+    baselineRiskPer1000: z.number().optional().describe("Assumed risk in the comparison group, per 1,000 people. Required for OR/RR/HR rows; ignored for MD/SMD"),
+    certainty: z.string().describe("GRADE certainty of evidence: high, moderate, low or very low"),
+    downgradeReasons: z.array(z.string()).optional().describe("Optional reasons for downgrading certainty, e.g. ['risk of bias', 'inconsistency']; each distinct reason becomes a lettered footnote")
+  })).describe("One entry per outcome row of the summary-of-findings table"),
+  title: z.string().optional().describe("Optional table title, e.g. 'Intervention compared with usual care for acute ischaemic stroke'"),
+  comparison: z.string().optional().describe("Optional comparison line shown under the title")
+});
+
+server.registerTool(
+  "grade_sof_table",
+  {
+    title: "GRADE summary-of-findings table",
+    description:
+      "Build a GRADE Summary of Findings table (HTML with inline styles) from per-outcome pooled results. " +
+      "For OR/RR/HR rows the anticipated absolute effects per 1,000 are derived from the assumed baseline risk " +
+      "(OR converted through the baseline risk; HR approximated as RR and footnoted). MD/SMD rows show the mean difference instead. " +
+      "Certainty is rendered with GRADE symbols (⊕⊕⊕⊕ … ⊕◯◯◯), downgrade reasons become lettered footnotes, " +
+      "and each row gets a plain-language 'what happens' line computed from the numbers.",
+    inputSchema: gradeSchema
+  },
+  async (a) => {
+    try {
+      const err = validateGradeOutcomes(a.outcomes);
+      if (err) return errorResult(new Error(err));
+      const { html, result } = renderGradeHtml(a.outcomes, { title: a.title, comparison: a.comparison });
+      const structured = { ...gradeStructured(result), html };
+      const text = gradeSummaryText(result) + "\n\n--- GRADE summary-of-findings table (HTML) ---\n" + html;
       return textResult(text, structured);
     } catch (e) { return errorResult(e); }
   }
