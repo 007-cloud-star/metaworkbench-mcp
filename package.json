@@ -1,1 +1,13 @@
-{"bin":{"metaworkbench-mcp":"./server.mjs"},"dependencies":{"@modelcontextprotocol/ext-apps":"^2.0.4","@modelcontextprotocol/sdk":"^1.32.2","zod":"^4.6.7"},"description":"MCP server for Meta Workbench: sample size, forest plot, RoB 2 traffic light, PRISMA 2020 diagram — with an MCP Apps UI for the forest plot.","engines":{"node":">=18"},"files":["server.mjs","lib","app"],"mcpName":"io.github.007-cloud-star/metaworkbench-mcp","name":"metaworkbench-mcp","scripts":{"start":"node server.mjs","test":"node test/selftest.mjs"},"type":"module","version":"1.0.0"}
+{
+  "name": "metaworkbench-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for Meta Workbench: sample size, forest plot, funnel plot & Egger test, RoB 2 traffic light, PRISMA 2020 diagram, GRADE summary-of-findings table — with an MCP Apps UI for the forest plot.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "bin": { "metaworkbench-mcp": "server.mjs" },
+  "files": ["server.mjs", "lib", "app"],
+  "scripts": { "start": "node server.mjs", "test": "node test/selftest.mjs" },
+  "dependencies": { "@modelcontextprotocol/ext-apps": "^2.0.4", "@modelcontextprotocol/sdk": "^1.32.2", "zod": "^4.6.7" },
+  "mcpName": "io.github.007-cloud-star/metaworkbench-mcp"
+}
