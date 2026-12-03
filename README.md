@@ -1,4 +1,5 @@
 # Meta Workbench — MCP server (+ MCP Apps UI)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24781253.svg)](https://doi.org/10.5281/zenodo.24781253)
 
 The six Meta Workbench web tools (https://007-cloud-star.github.io/metaworkbench/)
 are also an MCP server, applying **Claude MCP Apps**: the `forest_plot` tool is
