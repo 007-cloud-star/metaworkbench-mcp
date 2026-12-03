@@ -77,6 +77,94 @@ def dl_pool(studies):
     }
 
 
+def funnel_reference(eff, se):
+    """Funnel-plot reference: fixed-effect pooling, Egger (scipy linregress),
+    Begg (hand-rolled Kendall tau-b with tie-corrected variance, matching the
+    published Begg–Mazumdar formulas rather than scipy's exact kendalltau)."""
+    eff = np.array(eff, dtype=float)
+    se = np.array(se, dtype=float)
+    v = se ** 2
+    w = 1 / v
+    est = float(np.sum(w * eff) / np.sum(w))
+    se_p = float(math.sqrt(1 / np.sum(w)))
+    z_p = est / se_p
+    pooled = {"est": est, "se": se_p, "lo": est - Z975 * se_p, "hi": est + Z975 * se_p,
+              "z": z_p, "p": float(2 * stats.norm.sf(abs(z_p)))}
+
+    lr = stats.linregress(1 / se, eff / se)
+    k = len(eff)
+    t_e = float(lr.intercept / lr.intercept_stderr)
+    egger = {"intercept": float(lr.intercept), "seIntercept": float(lr.intercept_stderr),
+             "slope": float(lr.slope), "t": t_e, "df": k - 2,
+             "p": float(2 * stats.t.sf(abs(t_e), k - 2))}
+
+    n = k
+    S = 0.0
+    for i in range(n):
+        for j in range(i + 1, n):
+            S += float(np.sign((eff[i] - eff[j]) * (v[i] - v[j])))
+
+    def tie_groups(values):
+        counts = {}
+        for x in values:
+            counts[x] = counts.get(x, 0) + 1
+        return [c for c in counts.values() if c > 1]
+
+    def tie_sum(groups, f):
+        return sum(f(t) for t in groups)
+
+    t_e_g, t_v_g = tie_groups(eff), tie_groups(v)
+    n0 = n * (n - 1) / 2
+    tx = tie_sum(t_e_g, lambda t: t * (t - 1) / 2)
+    ty = tie_sum(t_v_g, lambda t: t * (t - 1) / 2)
+    tau = S / math.sqrt((n0 - tx) * (n0 - ty))
+    var_s = (n * (n - 1) * (2 * n + 5)
+             - tie_sum(t_e_g, lambda t: t * (t - 1) * (2 * t + 5))
+             - tie_sum(t_v_g, lambda t: t * (t - 1) * (2 * t + 5))) / 18
+    var_s += (tie_sum(t_e_g, lambda t: t * (t - 1) * (t - 2))
+              * tie_sum(t_v_g, lambda t: t * (t - 1) * (t - 2))) / (9 * n * (n - 1) * (n - 2))
+    var_s += (tie_sum(t_e_g, lambda t: t * (t - 1))
+              * tie_sum(t_v_g, lambda t: t * (t - 1))) / (2 * n * (n - 1))
+    z_b = 0.0 if S == 0 else math.copysign((abs(S) - 1) / math.sqrt(var_s), S)
+    begg = {"tau": float(tau), "z": float(z_b),
+            "p": float(math.erfc(abs(z_b) / math.sqrt(2)))}
+    return {"pooled": pooled, "egger": egger, "begg": begg}
+
+
+# Funnel datasets on the analysis scale (e.g. log OR): (effect, se) pairs.
+FUNNEL_SYM = [(-0.24, 0.10), (-0.36, 0.14), (-0.27, 0.18), (-0.33, 0.22), (-0.29, 0.26),
+              (-0.31, 0.30), (-0.26, 0.34), (-0.35, 0.38), (-0.28, 0.42), (-0.32, 0.46)]
+FUNNEL_ASYM = [(-0.11, 0.08), (-0.035, 0.12), (-0.035, 0.16), (0.105, 0.21), (0.202, 0.26),
+               (0.274, 0.32), (0.378, 0.38), (0.463, 0.45), (0.584, 0.52), (0.698, 0.60)]
+
+def grade_reference(rows):
+    """GRADE absolute effects per 1,000, computed straight from the GRADE
+    Handbook formulas (independent of the Node port). MD/SMD rows -> None."""
+    out = []
+    for r in rows:
+        t, b = r["type"], r.get("baseline")
+        if t in ("RR", "HR"):
+            conv = lambda x: b * x
+        elif t == "OR":
+            p0 = b / 1000.0
+            conv = lambda x: (x * p0 / (1 - p0 + x * p0)) * 1000
+        else:
+            out.append(None)
+            continue
+        risk, lo, hi = conv(r["value"]), conv(r["ciLow"]), conv(r["ciHigh"])
+        out.append({"risk": risk, "lo": lo, "hi": hi,
+                    "diff": risk - b, "diffLo": lo - b, "diffHi": hi - b})
+    return out
+
+
+# GRADE rows shared with selftest.mjs (type, value, ciLow, ciHigh, baseline).
+GRADE_ROWS = [
+    {"type": "RR", "value": 0.75, "ciLow": 0.60, "ciHigh": 0.90, "baseline": 100},
+    {"type": "OR", "value": 0.50, "ciLow": 0.35, "ciHigh": 0.72, "baseline": 200},
+    {"type": "HR", "value": 1.40, "ciLow": 1.10, "ciHigh": 1.78, "baseline": 150},
+    {"type": "MD", "value": -2.98, "ciLow": -3.55, "ciHigh": -2.41, "baseline": None},
+]
+
 TOY = [(0.70, 0.50, 0.98), (0.85, 0.60, 1.20), (0.60, 0.35, 1.03), (1.10, 0.75, 1.61)]
 DEMO = [(0.55, 0.38, 0.80), (0.92, 0.68, 1.24), (0.64, 0.41, 0.99),
         (1.08, 0.79, 1.48), (0.78, 0.60, 1.01), (0.83, 0.66, 1.04)]
@@ -87,5 +175,8 @@ out = {
     "ni_binary_case": ni_binary(0.12, 0.10, 0.05, 0.025, 0.80, 1.0, 0.0),
     "toy_pool": dl_pool(TOY),
     "demo_pool": dl_pool(DEMO),
+    "funnel_sym": funnel_reference([p[0] for p in FUNNEL_SYM], [p[1] for p in FUNNEL_SYM]),
+    "funnel_asym": funnel_reference([p[0] for p in FUNNEL_ASYM], [p[1] for p in FUNNEL_ASYM]),
+    "grade_abs": grade_reference(GRADE_ROWS),
 }
 print(json.dumps(out))

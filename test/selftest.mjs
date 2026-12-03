@@ -1,7 +1,7 @@
 // Self-test for the Meta Workbench MCP server.
 //
 // Drives server.mjs over stdio with real JSON-RPC (initialize → tools/list →
-// tools/call for all four tools, plus resources/list + resources/read for the
+// tools/call for all six tools, plus resources/list + resources/read for the
 // MCP Apps UI resource), and cross-checks the numbers against an independent
 // numpy/scipy implementation (test/py_check.py). SVG outputs are validated as
 // well-formed XML rooted at <svg> (test/validate_svg.py).
@@ -73,8 +73,8 @@ notify("notifications/initialized");
 
 const tools = (await rpc("tools/list", {})).tools;
 const names = tools.map((t) => t.name).sort();
-ok(JSON.stringify(names) === JSON.stringify(["forest_plot", "prisma_diagram", "rob_traffic_light", "sample_size"]),
-   "tools/list exposes exactly the 4 workbench tools", names.join(","));
+ok(JSON.stringify(names) === JSON.stringify(["forest_plot", "funnel_plot", "grade_sof_table", "prisma_diagram", "rob_traffic_light", "sample_size"]),
+   "tools/list exposes exactly the 6 workbench tools", names.join(","));
 const forestTool = tools.find((t) => t.name === "forest_plot");
 const toolMetaUri = forestTool && forestTool._meta && ((forestTool._meta.ui && forestTool._meta.ui.resourceUri) || forestTool._meta["ui/resourceUri"]);
 ok(toolMetaUri === "ui://metaworkbench/forest-plot", "forest_plot tool carries the MCP Apps UI resourceUri in _meta", String(toolMetaUri));
@@ -199,6 +199,170 @@ const TOY = [
      "PRISMA derived counts: 1500 → 1175 → 125 → 110", JSON.stringify(s));
   ok(s.svg.length > 1500 && s.svg.includes("Reports assessed for eligibility"), "PRISMA SVG present with phase boxes");
   svgFiles.push(saveSvg("prisma", s.svg));
+}
+
+// ------------------------------------------------------------ funnel_plot
+const FUNNEL_SYM = [
+  ["Sym A 2015", -0.24, 0.10], ["Sym B 2016", -0.36, 0.14], ["Sym C 2017", -0.27, 0.18],
+  ["Sym D 2018", -0.33, 0.22], ["Sym E 2019", -0.29, 0.26], ["Sym F 2020", -0.31, 0.30],
+  ["Sym G 2021", -0.26, 0.34], ["Sym H 2022", -0.35, 0.38], ["Sym I 2023", -0.28, 0.42],
+  ["Sym J 2024", -0.32, 0.46]
+].map(([label, effect, se]) => ({ label, effect, se }));
+const FUNNEL_ASYM = [
+  ["Asym A 2015", -0.11, 0.08], ["Asym B 2016", -0.035, 0.12], ["Asym C 2017", -0.035, 0.16],
+  ["Asym D 2018", 0.105, 0.21], ["Asym E 2019", 0.202, 0.26], ["Asym F 2020", 0.274, 0.32],
+  ["Asym G 2021", 0.378, 0.38], ["Asym H 2022", 0.463, 0.45], ["Asym I 2023", 0.584, 0.52],
+  ["Asym J 2024", 0.698, 0.60]
+].map(([label, effect, se]) => ({ label, effect, se }));
+{
+  // Symmetric set: no asymmetry signal, numbers cross-checked against scipy.
+  const r = await call("funnel_plot", { studies: FUNNEL_SYM });
+  const s = r.structuredContent, e = ref.funnel_sym;
+  close(s.pooledEffect.estimate, e.pooled.est, 1e-9, "funnel symmetric: fixed-effect pooled estimate matches scipy");
+  close(s.pooledEffect.se, e.pooled.se, 1e-9, "funnel symmetric: pooled SE matches scipy");
+  close(s.pooledEffect.ciLower, e.pooled.lo, 1e-9, "funnel symmetric: pooled CI lower matches");
+  close(s.egger.intercept, e.egger.intercept, 1e-9, "funnel symmetric: Egger intercept matches scipy linregress");
+  close(s.egger.seIntercept, e.egger.seIntercept, 1e-9, "funnel symmetric: Egger intercept SE matches");
+  close(s.egger.slope, e.egger.slope, 1e-9, "funnel symmetric: Egger slope matches");
+  close(s.egger.t, e.egger.t, 1e-9, "funnel symmetric: Egger t matches");
+  close(s.egger.pValue, e.egger.p, 1e-6, "funnel symmetric: Egger p matches scipy t sf");
+  ok(s.egger.pValue > 0.1, "funnel symmetric: Egger p is large (no asymmetry signal)", "p=" + s.egger.pValue);
+  close(s.begg.tau, e.begg.tau, 1e-9, "funnel symmetric: Begg τ matches the Python reference");
+  close(s.begg.pValue, e.begg.p, 1e-6, "funnel symmetric: Begg p matches the Python reference");
+  ok(typeof s.svg === "string" && s.svg.length > 1500 && s.svg.startsWith("<svg"), "funnel SVG present in structuredContent (" + (s.svg || "").length + " chars)");
+  svgFiles.push(saveSvg("funnel-sym", s.svg));
+  const txt = r.content[0].text;
+  ok(txt.includes("Egger") && txt.includes("no statistically significant") && txt.includes(s.svg),
+     "funnel symmetric: text carries the summary, the no-asymmetry reading + the same SVG");
+
+  // Clearly asymmetric set (effect grows with SE): Egger must fire.
+  const ra = await call("funnel_plot", { studies: FUNNEL_ASYM });
+  const sa = ra.structuredContent, ea = ref.funnel_asym;
+  close(sa.egger.intercept, ea.egger.intercept, 1e-9, "funnel asymmetric: Egger intercept matches scipy linregress");
+  close(sa.egger.pValue, ea.egger.p, 1e-6, "funnel asymmetric: Egger p matches scipy t sf");
+  close(sa.begg.tau, ea.begg.tau, 1e-9, "funnel asymmetric: Begg τ matches the Python reference");
+  close(sa.begg.pValue, ea.begg.p, 1e-6, "funnel asymmetric: Begg p matches the Python reference");
+  ok(sa.egger.pValue < 0.001, "funnel asymmetric: Egger p is small (asymmetry detected)", "p=" + sa.egger.pValue);
+  ok(ra.content[0].text.includes("indicates funnel-plot asymmetry"), "funnel asymmetric: text flags the asymmetry");
+  svgFiles.push(saveSvg("funnel-asym", sa.svg));
+
+  // Pooled override centres the plot but leaves the tests untouched.
+  const ro = await call("funnel_plot", { studies: FUNNEL_SYM, pooledEffect: 0 });
+  const so = ro.structuredContent;
+  ok(so.pooledEffect.estimate === 0 && so.pooledEffect.source === "override",
+     "funnel override: pooled effect is the caller's value, source flagged");
+  close(so.egger.intercept, e.egger.intercept, 1e-9, "funnel override: Egger intercept unchanged");
+
+  // k = 5: allowed, but the underpowered warning must appear.
+  const r5 = await call("funnel_plot", { studies: FUNNEL_SYM.slice(0, 5) });
+  ok(r5.content[0].text.includes("underpowered"), "funnel k=5: text warns the tests are underpowered below 10 studies");
+
+  // Validation errors.
+  const few = await rpc("tools/call", { name: "funnel_plot", arguments: { studies: FUNNEL_SYM.slice(0, 2) } });
+  ok(few.isError === true, "funnel rejects fewer than 3 studies with isError");
+  const zeroSe = await rpc("tools/call", { name: "funnel_plot", arguments: { studies: FUNNEL_SYM.map((s, i) => i === 0 ? { ...s, se: 0 } : s) } });
+  ok(zeroSe.isError === true, "funnel rejects se = 0 with isError");
+  const negSe = await rpc("tools/call", { name: "funnel_plot", arguments: { studies: FUNNEL_SYM.map((s, i) => i === 3 ? { ...s, se: -0.22 } : s) } });
+  ok(negSe.isError === true, "funnel rejects a negative se with isError");
+}
+
+// ------------------------------------------------------------ grade_sof_table
+// Hand-computed expectations (GRADE Handbook formulas):
+//   RR 0.75 (0.60–0.90), baseline 100 → risk 75 (60–90), "25 fewer (40 fewer to 10 fewer)"
+//   OR 0.50 (0.35–0.72), baseline 200 → p1 = OR·p0/(1−p0+OR·p0): risk 111.1 (80.5–152.5),
+//      "89 fewer (120 fewer to 47 fewer)"
+//   HR 1.40 (1.10–1.78), baseline 150 → treated as RR: risk 210 (165–267), "60 more (15 more to 117 more)"
+const GRADE_ROWS = [
+  { outcome: "Death (all cause)", timeFrame: "12 months", participants: 2450, studies: 6,
+    relativeEffect: { type: "RR", value: 0.75, ciLow: 0.60, ciHigh: 0.90 }, baselineRiskPer1000: 100,
+    certainty: "moderate", downgradeReasons: ["risk of bias"] },
+  { outcome: "Symptomatic intracranial haemorrhage", participants: 1830, studies: 5,
+    relativeEffect: { type: "OR", value: 0.50, ciLow: 0.35, ciHigh: 0.72 }, baselineRiskPer1000: 200,
+    certainty: "high", downgradeReasons: [] },
+  { outcome: "Recurrent stroke", timeFrame: "24 months", participants: 3120, studies: 4,
+    relativeEffect: { type: "HR", value: 1.40, ciLow: 1.10, ciHigh: 1.78 }, baselineRiskPer1000: 150,
+    certainty: "low", downgradeReasons: ["risk of bias", "imprecision"] },
+  { outcome: "NIHSS score at 90 days", participants: 960, studies: 8,
+    relativeEffect: { type: "MD", value: -2.98, ciLow: -3.55, ciHigh: -2.41 },
+    certainty: "very low", downgradeReasons: ["inconsistency", "imprecision", "publication bias"] }
+];
+{
+  const r = await call("grade_sof_table", {
+    outcomes: GRADE_ROWS,
+    title: "Intervention compared with usual care for acute ischaemic stroke",
+    comparison: "Intervention: early statin — Comparison: usual care"
+  });
+  const s = r.structuredContent, e = ref.grade_abs;
+  const [rr, or, hr, md] = s.outcomes;
+
+  close(rr.absolute.riskPer1000, e[0].risk, 1e-9, "GRADE RR row: absolute risk per 1,000 matches the Python reference");
+  close(rr.absolute.differencePer1000, e[0].diff, 1e-9, "GRADE RR row: difference per 1,000 matches");
+  close(rr.absolute.differenceCiLowPer1000, e[0].diffLo, 1e-9, "GRADE RR row: difference CI lower matches");
+  ok(rr.whatHappens === "25 fewer per 1,000 (from 40 fewer to 10 fewer)",
+     "GRADE RR row: hand-computed 'what happens' line", rr.whatHappens);
+
+  close(or.absolute.riskPer1000, e[1].risk, 1e-9, "GRADE OR row: baseline-risk conversion matches the Python reference");
+  close(or.absolute.riskCiHighPer1000, e[1].hi, 1e-9, "GRADE OR row: converted CI upper matches");
+  close(or.absolute.differencePer1000, e[1].diff, 1e-9, "GRADE OR row: difference per 1,000 matches");
+  ok(or.whatHappens === "89 fewer per 1,000 (from 120 fewer to 47 fewer)",
+     "GRADE OR row: hand-computed 'what happens' line", or.whatHappens);
+
+  close(hr.absolute.riskPer1000, e[2].risk, 1e-9, "GRADE HR row: HR-as-RR absolute risk matches the Python reference");
+  ok(hr.whatHappens === "60 more per 1,000 (from 15 more to 117 more)",
+     "GRADE HR row: hand-computed 'what happens' line", hr.whatHappens);
+  ok(s.usesHRApproximation === true, "GRADE: HR approximation flagged in structured output");
+
+  ok(md.absolute === null && md.baselineRiskPer1000 === null,
+     "GRADE MD row: no per-1,000 absolute effect");
+  ok(md.whatHappens.includes("2.98 lower"), "GRADE MD row: 'what happens' uses the mean difference", md.whatHappens);
+
+  // Certainty symbols for all four levels.
+  ok(rr.certaintySymbols === "⊕⊕⊕◯" && or.certaintySymbols === "⊕⊕⊕⊕" &&
+     hr.certaintySymbols === "⊕⊕◯◯" && md.certaintySymbols === "⊕◯◯◯",
+     "GRADE: certainty symbols render for all four levels");
+  ok(s.certaintyDistribution.high === 1 && s.certaintyDistribution.moderate === 1 &&
+     s.certaintyDistribution.low === 1 && s.certaintyDistribution.veryLow === 1,
+     "GRADE: certainty distribution counts one of each level", JSON.stringify(s.certaintyDistribution));
+
+  // Footnotes: distinct reasons lettered once, in first-appearance order.
+  ok(JSON.stringify(rr.footnoteLetters) === JSON.stringify(["a"]) &&
+     JSON.stringify(hr.footnoteLetters) === JSON.stringify(["a", "b"]) &&
+     JSON.stringify(md.footnoteLetters) === JSON.stringify(["c", "b", "d"]),
+     "GRADE: footnote letters assigned per row", JSON.stringify(s.outcomes.map((o) => o.footnoteLetters)));
+  ok(s.footnotes.length === 6 &&
+     s.footnotes[0].text === "Downgraded for risk of bias." &&
+     s.footnotes[4].text.includes("Hazard ratio treated as a risk ratio") &&
+     s.footnotes[5].text.includes("assumed risk in the comparison group"),
+     "GRADE: footnote list = 4 reasons + HR note + assumed-risk note", JSON.stringify(s.footnotes.map((f) => f.letter)));
+
+  const html = s.html;
+  ok(typeof html === "string" && html.includes("<table") && html.includes("#0b5394"),
+     "GRADE: HTML table present with workbench header styling");
+  ok(html.includes("⊕⊕⊕⊕") && html.includes("⊕⊕⊕◯") && html.includes("⊕⊕◯◯") && html.includes("⊕◯◯◯"),
+     "GRADE: HTML carries all four certainty symbol sets");
+  ok(html.includes("25 fewer per 1,000 (from 40 fewer to 10 fewer)") &&
+     html.includes("111 per 1,000") && html.includes("MD 2.98 lower (3.55 lower to 2.41 lower)"),
+     "GRADE: HTML carries the absolute effects and the MD text");
+  ok(html.includes("a. Downgraded for risk of bias.") && html.includes("<sup>a</sup>") &&
+     html.includes("Intervention compared with usual care"),
+     "GRADE: HTML carries footnotes, certainty superscripts and the title");
+  const txt = r.content[0].text;
+  ok(txt.includes("GRADE Summary of Findings (4 outcomes)") && txt.includes("Certainty: 1 high, 1 moderate, 1 low, 1 very low") && txt.includes(html),
+     "GRADE: text content carries the summary + the same HTML");
+
+  // Validation errors.
+  const empty = await rpc("tools/call", { name: "grade_sof_table", arguments: { outcomes: [] } });
+  ok(empty.isError === true, "GRADE rejects an empty outcomes array with isError");
+  const noBase = await rpc("tools/call", { name: "grade_sof_table", arguments: { outcomes: [GRADE_ROWS[0]].map((o) => { const c = { ...o }; delete c.baselineRiskPer1000; return c; }) } });
+  ok(noBase.isError === true, "GRADE rejects an RR row without baselineRiskPer1000");
+  const baseRange = await rpc("tools/call", { name: "grade_sof_table", arguments: { outcomes: [{ ...GRADE_ROWS[0], baselineRiskPer1000: 1200 }] } });
+  ok(baseRange.isError === true, "GRADE rejects baselineRiskPer1000 above 1000");
+  const badCi = await rpc("tools/call", { name: "grade_sof_table", arguments: { outcomes: [{ ...GRADE_ROWS[0], relativeEffect: { type: "RR", value: 0.75, ciLow: 0.95, ciHigh: 0.60 } }] } });
+  ok(badCi.isError === true, "GRADE rejects ciLow greater than ciHigh");
+  const badCert = await rpc("tools/call", { name: "grade_sof_table", arguments: { outcomes: [{ ...GRADE_ROWS[0], certainty: "critical" }] } });
+  ok(badCert.isError === true, "GRADE rejects an invalid certainty value");
+  const negN = await rpc("tools/call", { name: "grade_sof_table", arguments: { outcomes: [{ ...GRADE_ROWS[0], participants: -5 }] } });
+  ok(negN.isError === true, "GRADE rejects negative participants");
 }
 
 // ------------------------------------------------------------ SVG validity
