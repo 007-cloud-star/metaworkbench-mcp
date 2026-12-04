@@ -1,15 +1,18 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "Meta Workbench MCP Server"
-abstract: "MCP server providing meta-analysis tools: sample-size calculation, forest plots, RoB 2 traffic-light plots, PRISMA 2020 flow diagrams, funnel plots with asymmetry tests, and GRADE summary-of-findings tables."
+abstract: "MCP server providing meta-analysis tools: systematic review search, screening, data extraction, risk-of-bias assessment, and evidence synthesis."
 authors:
   - family-names: "Dong"
     given-names: "R."
+    orcid: "https://orcid.org/0009-0005-5092-3035"
 license: MIT
-version: "1.0.0"
+version: 0.1.0
+date-released: 2025-11-27
 repository-code: "https://github.com/007-cloud-star/metaworkbench-mcp"
+url: "https://github.com/007-cloud-star/metaworkbench-mcp"
 keywords:
   - meta-analysis
+  - systematic-review
   - mcp
-  - model-context-protocol
-  - statistics
+  - evidence-synthesis
