@@ -78,10 +78,16 @@ Then restart Claude Desktop. (`npx` downloads the package and its dependencies �
 claude mcp add metaworkbench -- npx -y metaworkbench-mcp
 ```
 
-**claude.ai** — custom connectors on claude.ai require a *remote* MCP server
-reachable over HTTPS; a local stdio server like this one cannot be pasted in
-directly. Use it through Claude Desktop (same account), or deploy this server
-behind an HTTPS/streamable-HTTP endpoint later if a web-side connector is wanted.
+**claude.ai** — a hosted remote edition is live on Cloudflare Workers.
+Add it as a custom connector with this URL:
+
+```text
+https://metaworkbench-mcp.metaworkbench.workers.dev/mcp
+```
+
+It serves the same six tools over streamable HTTP (stateless, no sign-up,
+no API key). The local stdio server above remains the edition to use in
+Claude Desktop and Claude Code.
 
 ## Test results
 
