@@ -37,7 +37,7 @@ const FOREST_UI_URI = "ui://metaworkbench/forest-plot";
 const forestAppHtml = readFileSync(join(HERE, "app", "forest-plot.html"), "utf8");
 
 const server = new McpServer(
-  { name: "metaworkbench", version: "0.1.0" },
+  { name: "metaworkbench", version: "1.0.1" },
   {
     capabilities: {
       extensions: {
@@ -101,6 +101,7 @@ server.registerTool(
       "design='means': two independent means (needs diff, sd1, sd2). design='proportions': two independent proportions, pooled-null variance, no continuity correction (needs p1, p2 as fractions). " +
       "design='noninferiority': continuous (sd1/sd2, expectedDiff, margin) or binary (p1/p2, margin) endpoint. " +
       "Returns per-group analysable n, total, and the attrition-adjusted recruitment target.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: sampleSizeSchema
   },
   async (a) => {
@@ -187,6 +188,7 @@ registerAppTool(
     description:
       "Pool study-level effect sizes by inverse variance (fixed-effect and DerSimonian–Laird random-effects, with Q, I², τ²) and draw a forest plot as SVG. " +
       "Standard errors are recovered from the 95% CIs. In MCP Apps hosts an interactive view renders inside the conversation; elsewhere the result carries the same plot as SVG text plus the pooled numbers.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: forestSchema,
     _meta: { ui: { resourceUri: FOREST_UI_URI } }
   },
@@ -250,6 +252,7 @@ server.registerTool(
     description:
       "Draw a robvis-style RoB 2 traffic-light plot (SVG) from per-domain judgements, plus the summary bar plot (SVG). " +
       "The overall judgement follows the RoB 2 rule unless overridden per study. Studies with 'some concerns' in 2+ domains are flagged † (RoB 2 allows considering an overall High there; never applied silently).",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: robSchema
   },
   async (a) => {
@@ -297,6 +300,7 @@ server.registerTool(
     description:
       "Draw a PRISMA 2020 flow diagram (SVG) for a review that searched databases and registers. " +
       "Derived counts are computed for you: records screened = identified − removed before screening; reports sought = screened − excluded; reports assessed = sought − not retrieved.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: prismaSchema
   },
   async (a) => {
@@ -346,6 +350,7 @@ server.registerTool(
       "Egger's regression test (intercept, SE, t, df, p) and Begg's rank-correlation test (Kendall's τ, p). " +
       "The pooled centre is the fixed-effect inverse-variance estimate unless pooledEffect overrides it. " +
       "At least 3 studies are required; below 10 studies the tests are underpowered and the summary says so.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: funnelSchema
   },
   async (a) => {
@@ -395,6 +400,7 @@ server.registerTool(
       "(OR converted through the baseline risk; HR approximated as RR and footnoted). MD/SMD rows show the mean difference instead. " +
       "Certainty is rendered with GRADE symbols (⊕⊕⊕⊕ … ⊕◯◯◯), downgrade reasons become lettered footnotes, " +
       "and each row gets a plain-language 'what happens' line computed from the numbers.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: gradeSchema
   },
   async (a) => {
